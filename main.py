@@ -1,4 +1,5 @@
 import numpy as np
+import matplotlib.pyplot as plt
 
 solar_const = 1361.0 # W/m^2
 stefan_boltzmann_const = 5.670374419e-8 # W/m^2K^4
@@ -54,17 +55,38 @@ def temperature_change(Q_net):
     delta_temp = (Q_net * delta_t) / (mass * esp_heat)
     return delta_temp
 
+def orbit_angle(time):
+    """Return (in_eclipse, theta): whether the satellite is in Earth's shadow, and its orbital angle (rad)."""
+    theta = (2 * np.pi / orbital_period) * time
+    in_eclipse = np.cos(theta) < 0 and orbital_radius * np.abs(np.sin(theta)) < earth_radius
+    return in_eclipse, theta
+
+def albedo_heat(theta):
+    """Heat absorbed from sunlight reflected by Earth, Q_albedo (W)."""
+    cos_factor = max(0, np.cos(theta))  # Ensure angle is non-negative
+    Q_albedo = albedo * solar_const * absorptivity * surface_total * look_factor * cos_factor
+    return Q_albedo
 
 # Loop over each time step to calculate the temperature change
 for i in range(N):
+
+    # Determine if the satellite is in eclipse
+    in_eclipse, theta = orbit_angle(times[i])
+    
     # Calculate the heat absorbed from the Sun
-    Q_solar = solar_heat()
+    if in_eclipse:
+        Q_solar = 0  # No solar heat absorbed in eclipse
+    else:
+        Q_solar = solar_heat()
+
+    # Calculate the heat absorbed from Earth's albedo
+    Q_albedo = albedo_heat(theta)
 
     # Calculate the heat absorbed from Earth's IR radiation
     Q_earth_ir = earth_ir_heat()
 
     # Total heat absorbed
-    Q_absorbed = Q_solar + Q_earth_ir + Q_internal
+    Q_absorbed = Q_solar + Q_earth_ir + Q_internal + Q_albedo
 
     # Heat radiated away
     Q_rad = radiated_heat(temperatures[i])
@@ -80,3 +102,40 @@ for i in range(N):
 
 
 print("Final temperature after {} orbits: {:.2f} K".format(n_orbits, temperatures[-1]))
+
+# Plotting the temperature over time
+# Last orbit only
+steps_per_orbit = int(orbital_period / delta_t)
+last_times = times[-(steps_per_orbit + 1):]
+last_temps = temperatures[-(steps_per_orbit + 1):]
+last_angles = 360 * (last_times / orbital_period - (n_orbits - 1))  # degrees, 0 to 360
+
+# Eclipse limits 
+half_shadow_angle = np.degrees(np.arcsin(earth_radius / orbital_radius))
+eclipse_start_angle = 180 - half_shadow_angle
+eclipse_end_angle = 180 + half_shadow_angle
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 8))
+
+# Temperature vs time
+ax1.plot(times / 3600, temperatures)
+ax1.set_xlabel("Time (h)")
+ax1.set_ylabel("Temperature (K)")
+ax1.set_title("Whole simulation")
+ax1.grid(alpha=0.3)
+
+# Temperature vs orbital angle, last orbit
+ax2.plot(last_angles, last_temps)
+ax2.axvspan(eclipse_start_angle, eclipse_end_angle, color="gray", alpha=0.3, label="Eclipse")
+ax2.set_xlabel("Orbital angle (°)")
+ax2.set_ylabel("Temperature (K)")
+ax2.set_title("Last orbit")
+ax2.set_xlim(0, 360)
+ax2.set_xticks(range(0, 361, 45))
+ax2.legend()
+ax2.grid(alpha=0.3)
+
+fig.tight_layout()
+plt.show()
+
+print(f"Last orbit: min {last_temps.min():.2f} K, max {last_temps.max():.2f} K, mean {last_temps.mean():.2f} K")
