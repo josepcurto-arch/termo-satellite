@@ -1,0 +1,149 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\graphicspath{{../Results/}{Results/}{./}}
+
+\begin{document}
+
+\title{Thermal Simulation of a 1U CubeSat\\in Low Earth Orbit}
+
+\author{\IEEEauthorblockN{Josep Curto Lapeira}
+\IEEEauthorblockA{Enginyeria de Satèl·lits, Universitat Polit\`ecnica de Catalunya}}
+
+\maketitle
+
+\begin{abstract}
+This report studies the temperature of a 1U CubeSat in a circular orbit at an altitude of \SI{400}{km}. I use a simple model where all the satellite has the same temperature. A Python program solves the energy balance with solar radiation, albedo, infrared radiation from the Earth and the heat emitted to space. After 20 orbits, the temperature is periodic and changes between \SI{250.5}{K} and \SI{274.7}{K}. The eclipse is the main cause of this change.
+\end{abstract}
+
+\section{Introduction}
+A satellite in space has no air around it, so it cannot lose heat by convection. It can only exchange heat with its surroundings by thermal radiation. Its temperature changes a lot during each orbit: it warms up in sunlight and cools down in the shadow of the Earth. Temperature is important because electronics and batteries only work well within a certain range.
+
+In this report, I study the temperature of a 1U CubeSat, a small cubic satellite with sides of \SI{10}{cm} and a mass of \SI{1}{kg}. It follows a circular low Earth orbit at an altitude of \SI{400}{km}. I wrote a Python program that applies an energy balance to the satellite. The absorbed heat comes from direct solar radiation, albedo (sunlight reflected by the Earth) and infrared radiation from the Earth. The satellite also emits radiation to space, following the Stefan--Boltzmann law.
+
+To keep the model simple, I assume all its parts have the same temperature. The program calculates this temperature step by step during 20 orbits. The goal is to find the minimum and maximum temperatures when the behaviour becomes periodic.
+
+\section{Physical Model}
+\label{sec:model}
+
+\subsection{Orbit and Eclipse}
+The satellite follows a circular orbit of radius $r = R_E + h$, where $R_E$ is the radius of the Earth and $h$ is the altitude. The orbital period is
+\begin{equation}
+T = 2\pi\sqrt{\frac{r^3}{\mu}} \approx \SI{5545}{s}
+\label{eq:period}
+\end{equation}
+Here, $\mu$ is the gravitational parameter of the Earth.
+
+I describe the position of the satellite with the orbital angle $\theta$. At $\theta = 0$, the satellite is exactly between the Earth and the Sun. The satellite is in eclipse when both conditions are true:
+\begin{equation}
+\cos\theta < 0 \quad \text{and} \quad r\,|\sin\theta| < R_E 
+\label{eq:eclipse}
+\end{equation}
+This happens between \SI{110}{\degree} and \SI{250}{\degree}, so the eclipse lasts about 36 minutes, or \SI{39}{\percent} of the orbit.
+
+\subsection{Absorbed Heat}
+The satellite absorbs heat from three sources. The first one is direct solar radiation:
+\begin{equation}
+\dot{Q}_{\mathrm{sun}} = \alpha\, G_s \frac{S}{4}
+\label{eq:solar}
+\end{equation}
+where $\alpha$ is the absorptivity, $G_s$ is the solar constant and $S$ is the total surface of the satellite. I use $S/4$ because it is the mean projected area of a cube when all orientations are equally likely. During the eclipse, this term is zero.
+
+The other two sources depend on the view factor $F$, which is the fraction of the radiation leaving the satellite that reaches the Earth:
+\begin{equation}
+F = \frac{1}{2}\left(1 - \sqrt{1 - \left(\frac{R_E}{r}\right)^2}\right) \approx \num{0.33}
+\label{eq:view}
+\end{equation}
+
+The infrared radiation from the Earth is constant during the orbit, and the albedo depends on the orbital angle:
+\begin{align}
+\dot{Q}_{\mathrm{IR}} &= \varepsilon\, q_{\mathrm{IR}}\, S F \label{eq:ir}\\
+\dot{Q}_{\mathrm{alb}} &= \alpha\, a\, G_s\, S F \max(0, \cos\theta) \label{eq:albedo}
+\end{align}
+where $\varepsilon$ is the emissivity, $q_{\mathrm{IR}}$ is the infrared flux of the Earth and $a$ is the albedo coefficient. In \eqref{eq:ir} I use $\varepsilon$ as the infrared absorptivity, following Kirchhoff's law.
+
+With the values of this model, the direct solar radiation is \SI{14.3}{W}, the infrared radiation is \SI{4.3}{W} and the maximum albedo is \SI{5.7}{W}. I do not include the heat produced by the electronics.
+
+\subsection{Emitted Radiation and Balance}
+The satellite emits radiation from all its surface, following the Stefan--Boltzmann law:
+\begin{equation}
+\dot{Q}_{\mathrm{rad}} = \varepsilon\, \sigma\, S\, T_s^4
+\label{eq:rad}
+\end{equation}
+where $\sigma$ is the Stefan--Boltzmann constant and $T_s$ is the temperature of the satellite. I neglect the background radiation of space because its temperature is only about \SI{3}{K}.
+
+The difference between the absorbed and the emitted heat changes the temperature of the satellite:
+\begin{equation}
+m c \frac{\mathrm{d}T_s}{\mathrm{d}t} = \dot{Q}_{\mathrm{sun}} + \dot{Q}_{\mathrm{IR}} + \dot{Q}_{\mathrm{alb}} - \dot{Q}_{\mathrm{rad}}
+\label{eq:balance}
+\end{equation}
+where $m$ is the mass and $c$ is the specific heat capacity. I assume that $c$, $\alpha$ and $\varepsilon$ do not change with temperature.
+
+\section{Implementation}
+
+\subsection{Parameters and Code Structure}
+Table~\ref{tab:parameters} shows the input values of the code. The absorptivity and the emissivity are assumed values, and the specific heat capacity is similar to aluminium's.
+
+\begin{table}[!t]
+\caption{Input Parameters}
+\label{tab:parameters}
+\centering
+\begin{tabular}{lcc}
+\hline
+Parameter & Symbol & Value \\
+\hline
+Altitude & $h$ & \SI{400}{km} \\
+Mass & $m$ & \SI{1}{kg} \\
+Total surface & $S$ & \SI{0.06}{m^2} \\
+Specific heat capacity & $c$ & \SI{900}{J/(kg.K)} \\
+Absorptivity & $\alpha$ & \num{0.7} \\
+Emissivity & $\varepsilon$ & \num{0.9} \\
+Solar constant & $G_s$ & \SI{1361}{W/m^2} \\
+Earth infrared flux & $q_{\mathrm{IR}}$ & \SI{240}{W/m^2} \\
+Albedo coefficient & $a$ & \num{0.3} \\
+Initial temperature & $T_0$ & \SI{300}{K} \\
+\hline
+\end{tabular}
+\end{table}
+
+The code has one function for each heat flow in Section~\ref{sec:model}. Another function calculates the orbital angle and checks if the satellite is in eclipse. The main loop uses these functions at every time step and saves the temperature.
+
+\subsection{Numerical Integration}
+I solve \eqref{eq:balance} with the explicit Euler method. At each step, the program calculates the net heat $\dot{Q}_{\mathrm{net}}$, which is the right side of \eqref{eq:balance}, and updates the temperature:
+\begin{equation}
+T_{s,i+1} = T_{s,i} + \frac{\dot{Q}_{\mathrm{net},i}\,\Delta t}{m c}
+\label{eq:euler}
+\end{equation}
+
+The time step is $\Delta t = \SI{1}{s}$. This is very small compared to the time constant of the satellite, which is about \SI{4000}{s}, so the method is stable and the numerical error is small.
+
+\section{Results}
+Fig.~\ref{fig:temperature} shows the temperature of the satellite. It starts at \SI{300}{K} and goes down during the first orbits, because the satellite emits more heat than it absorbs. After about 5 orbits, the temperature is periodic.
+
+In the last orbit, the temperature is between \SI{250.5}{K} and \SI{274.7}{K} (\SI{-22.7}{\degreeCelsius} and \SI{1.6}{\degreeCelsius}), with a mean of \SI{263.4}{K}. The maximum is at the start of the eclipse, because the satellite is still warming up slowly when it enters the shadow. Then, it only receives infrared radiation from the Earth and cools down by \SI{24}{K} in 36 minutes. The minimum is at the end of the eclipse, just before the solar radiation returns.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{Figure_1.png}
+\caption{Temperature over the whole simulation (top) and over the last orbit (bottom).}
+\label{fig:temperature}
+\end{figure}
+
+\newpage
+\section{Limitations}
+The model uses one temperature for all the satellite, so it does not show the differences between the faces or the internal components. It also uses a mean projected area, but the absorbed heat of a real satellite depends on its orientation.
+
+I assume that the Sun is in the orbital plane and that the shadow of the Earth is a cylinder. The cosine in \eqref{eq:albedo} is also an approximation of the real albedo.
+
+The model does not include the heat produced by the electronics, so a real satellite would be warmer.
+
+\section{Conclusions}
+The temperature of the satellite becomes periodic after about 5 orbits, with a minimum of \SI{250.5}{K} and a maximum of \SI{274.7}{K}. The eclipse has the biggest effect, because the satellite loses its main source of heat during \SI{39}{\percent} of the orbit.
+
+These results are a first estimate. The next step would be to include the internal heat.
+
+\end{document}

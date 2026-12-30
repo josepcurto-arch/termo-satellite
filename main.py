@@ -63,7 +63,7 @@ def orbit_angle(time):
 
 def albedo_heat(theta):
     """Heat absorbed from sunlight reflected by Earth, Q_albedo (W)."""
-    cos_factor = max(0, np.cos(theta))  # Ensure angle is non-negative
+    cos_factor = max(0, np.cos(theta))  # Ensure cos is non-negative
     Q_albedo = albedo * solar_const * absorptivity * surface_total * look_factor * cos_factor
     return Q_albedo
 
@@ -135,7 +135,8 @@ ax2.set_xticks(range(0, 361, 45))
 ax2.legend()
 ax2.grid(alpha=0.3)
 
-fig.tight_layout()
-plt.show()
-
 print(f"Last orbit: min {last_temps.min():.2f} K, max {last_temps.max():.2f} K, mean {last_temps.mean():.2f} K")
+
+fig.tight_layout()
+fig.savefig("Results/Figure_1.png", dpi=200)
+plt.show()
